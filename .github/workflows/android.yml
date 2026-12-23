@@ -1,5 +1,6 @@
 # Genera la app Android (Trusted Web Activity) de RyM Simu: un AAB para Google Play y un APK para probar.
-# Los archivos quedan en la ejecución, sección "Artifacts".
+# Los archivos quedan en la ejecución ("Artifacts") y el APK también en la versión "apk" de Releases,
+# para descargarlo directo desde el celular.
 # Para firmarlos con tu llave de subida, cargá en Settings → Secrets and variables → Actions:
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 # Sin esos secretos se genera igual, pero sin firmar (sirve para comprobar que compila).
@@ -11,6 +12,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: android
@@ -51,3 +54,14 @@ jobs:
           path: |
             android/app/build/outputs/bundle/release/*.aab
             android/app/build/outputs/apk/release/*.apk
+      - name: Publicar el APK en Releases (versión "apk")
+        working-directory: android/app/build/outputs/apk/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f app-release.apk ]; then cp app-release.apk rym-simu.apk; NAME=rym-simu.apk
+          else cp app-release-unsigned.apk rym-simu-sin-firmar.apk; NAME=rym-simu-sin-firmar.apk; fi
+          gh release view apk -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create apk -R "$GITHUB_REPOSITORY" --prerelease --title "RyM Simu para Android" \
+              --notes "APK para instalar directo en el celular. Se actualiza en cada compilación de la app."
+          gh release upload apk "$NAME" -R "$GITHUB_REPOSITORY" --clobber
